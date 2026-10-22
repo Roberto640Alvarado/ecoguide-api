@@ -52,7 +52,7 @@ export interface UpdateFlashCardData {
   type?: FlashCardType;
   title?: string;
   content?: string;
-  image?: string;
+  image?: string | null;
   order?: number;
   question?: string;
   options?: string[];
