@@ -30,7 +30,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { User } from '../../common/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../common/interfaces/jwt-payload.interface';
 import { SpeakingResultsService } from '../services/speaking-results.service';
-import { EdgeTtsService } from '../services/edge-tts.service';
+import { SpeechSynthesisService } from '../services/speech-synthesis.service';
 import { StartSpeakingResultDto } from '../dto/start-speaking-result.dto';
 import { SynthesizeSpeechDto } from '../dto/synthesize-speech.dto';
 import { SpeakingResultResponseDoc } from '../doc/speaking-result-response.doc';
@@ -62,7 +62,7 @@ const ALLOWED_AUDIO_MIME_TYPES = [
 export class SpeakingResultsController {
   constructor(
     private readonly speakingResultsService: SpeakingResultsService,
-    private readonly edgeTtsService: EdgeTtsService,
+    private readonly speechSynthesisService: SpeechSynthesisService,
   ) {}
 
   @Post('tts')
@@ -74,20 +74,24 @@ export class SpeakingResultsController {
   @ApiProduces('audio/mpeg')
   @ApiResponse({
     status: 200,
-    description: 'Audio generado (MP3) correctamente.',
+    description: 'Audio generado (MP3) con la voz de OpenAI.',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'No hay un proveedor OpenAI activo.',
   })
   async synthesizeSpeech(
     @Body() dto: SynthesizeSpeechDto,
     @Res() res: Response,
   ): Promise<void> {
-    const audio = await this.edgeTtsService.synthesize(dto.text);
+    const audio = await this.speechSynthesisService.synthesize(dto.text);
 
     res.set({
-      'Content-Type': 'audio/mpeg',
-      'Content-Length': audio.length,
+      'Content-Type': audio.mimeType,
+      'Content-Length': audio.buffer.length,
       'Cache-Control': 'no-store',
     });
-    res.send(audio);
+    res.send(audio.buffer);
   }
 
   @Get('by-area/:protectedAreaId')
