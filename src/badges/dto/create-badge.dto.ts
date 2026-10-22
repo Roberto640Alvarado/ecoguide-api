@@ -26,7 +26,7 @@ export class CreateBadgeDto {
   @IsNotEmpty({ message: 'El mensaje para el estudiante es requerido.' })
   message: string;
 
-  @ApiProperty({ description: 'URL de la imagen PNG de la insignia.' })
+  @ApiProperty({ description: 'URL de la imagen (PNG o SVG) de la insignia.' })
   @IsUrl({}, { message: 'La imagen debe ser una URL válida.' })
   imageUrl: string;
 }

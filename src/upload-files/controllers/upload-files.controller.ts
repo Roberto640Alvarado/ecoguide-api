@@ -25,8 +25,8 @@ import { UploadFileResponseDoc } from '../doc/upload-file-response.doc';
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
-const MAX_BADGE_IMAGE_SIZE_BYTES = 2 * 1024 * 1024;
-const ALLOWED_BADGE_IMAGE_MIME_TYPES = ['image/png'];
+const MAX_BADGE_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_BADGE_IMAGE_MIME_TYPES = ['image/png', 'image/svg+xml'];
 
 const MAX_AUDIO_SIZE_BYTES = 15 * 1024 * 1024;
 const ALLOWED_AUDIO_MIME_TYPES = [
@@ -167,7 +167,7 @@ export class UploadFilesController {
   @ApiConsumes('multipart/form-data')
   @ApiOperation({
     summary:
-      'Sube la imagen de una insignia a Cloudinary (solo PNG) y devuelve su URL.',
+      'Sube la imagen de una insignia a Cloudinary (PNG o SVG, hasta 5 MB) y devuelve su URL.',
   })
   @ApiQuery({
     name: 'folder',
@@ -178,7 +178,7 @@ export class UploadFilesController {
   @ApiResponse({ status: 201, description: 'Imagen subida correctamente.' })
   @ApiResponse({
     status: 400,
-    description: 'Archivo faltante o formato no permitido (solo PNG).',
+    description: 'Archivo faltante o formato no permitido (solo PNG o SVG).',
   })
   @UseInterceptors(
     FileInterceptor('file', {
@@ -186,7 +186,7 @@ export class UploadFilesController {
       fileFilter: (_req, file, callback) => {
         if (!ALLOWED_BADGE_IMAGE_MIME_TYPES.includes(file.mimetype)) {
           callback(
-            new BadRequestException('La imagen de la insignia debe ser PNG.'),
+            new BadRequestException('La imagen de la insignia debe ser PNG o SVG.'),
             false,
           );
           return;

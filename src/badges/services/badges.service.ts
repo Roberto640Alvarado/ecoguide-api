@@ -25,7 +25,7 @@ const OBJECT_ID_REGEX = /^[a-f\d]{24}$/i;
  *
  * Reglas propias del dominio:
  * - protectedAreaId debe referenciar un área protegida existente.
- * - La imagen debe ser PNG; la validación de formato ocurre en el endpoint
+ * - La imagen debe ser PNG o SVG; la validación de formato ocurre en el endpoint
  *   de subida (upload-files), aquí solo se persiste la URL resultante.
  * - Eliminar una insignia es un hard delete (mismo criterio que FlashCard);
  *   sí existe onDelete: Cascade desde StudentBadge hacia Badge, así que los
