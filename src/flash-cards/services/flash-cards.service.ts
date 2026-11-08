@@ -13,12 +13,15 @@ import { FlashCardResponseDoc } from '../doc/flash-card-response.doc';
 import {
   FLASH_CARD_SORTABLE_FIELDS,
   FLASH_CARD_TYPE_RANK,
+  VocabularyItemData,
 } from '../types/find-flash-cards-params.type';
 import {
   PaginatedResult,
   parseSort,
 } from '../../common/interfaces/paginated-result.interface';
 import { ProtectedAreasService } from '../../protected-areas/services/protected-areas.service';
+import { FlashCardAudioService } from '../../flash-card-audio/services/flash-card-audio.service';
+import { VocabularyItemDto } from '../dto/vocabulary-item.dto';
 
 const OBJECT_ID_REGEX = /^[a-f\d]{24}$/i;
 
@@ -32,12 +35,17 @@ const OBJECT_ID_REGEX = /^[a-f\d]{24}$/i;
  * - No existen relaciones con onDelete: Cascade que dependan de FlashCard,
  *   por lo que eliminar una flashcard es un hard delete (a diferencia de
  *   Users/ProtectedAreas, que usan soft delete).
+ * - Las flashcards de tipo VOCABULARY requieren al menos una palabra en
+ *   vocabularyItems (inglés + español) y su contenido es opcional. Al
+ *   guardar se genera con IA el audio de las palabras que no lo traigan
+ *   (FlashCardAudioService); el estudiante solo reproduce el MP3 guardado.
  */
 @Injectable()
 export class FlashCardsService {
   constructor(
     private readonly flashCardsRepository: FlashCardsRepository,
     private readonly protectedAreasService: ProtectedAreasService,
+    private readonly flashCardAudioService: FlashCardAudioService,
   ) {}
 
   async findAllByArea(
@@ -108,10 +116,25 @@ export class FlashCardsService {
       correctAnswer: dto.correctAnswer,
     });
 
+    const content = dto.content ?? '';
+    this.validateContent(dto.type, content);
+
+    const isVocabulary = dto.type === FlashCardType.VOCABULARY;
+    const vocabularyItems = isVocabulary
+      ? this.normalizeVocabularyItems(dto.vocabularyItems)
+      : [];
+
     const order =
       dto.order ?? (await this.resolveNextOrder(dto.protectedAreaId, dto.type));
 
-    const card = await this.flashCardsRepository.create({ ...dto, order });
+    const card = await this.flashCardsRepository.create({
+      ...dto,
+      content,
+      vocabularyItems: isVocabulary
+        ? await this.flashCardAudioService.fillMissingAudios(vocabularyItems)
+        : [],
+      order,
+    });
 
     return plainToInstance(FlashCardResponseDoc, card, {
       excludeExtraneousValues: true,
@@ -142,8 +165,18 @@ export class FlashCardsService {
         ? await this.resolveNextOrder(existing.protectedAreaId, dto.type)
         : undefined);
 
+    this.validateContent(effectiveType, dto.content ?? existing.content);
+
+    const vocabularyItems = await this.resolveVocabularyItemsUpdate(
+      existing,
+      effectiveType,
+      dto.vocabularyItems,
+    );
+
     const updated = await this.flashCardsRepository.update(id, {
       ...dto,
+      // Siempre se pisa lo que venga en el dto (undefined = no tocar).
+      vocabularyItems,
       ...(order !== undefined && { order }),
     });
 
@@ -184,6 +217,64 @@ export class FlashCardsService {
         'La respuesta correcta debe ser una de las opciones proporcionadas.',
       );
     }
+  }
+
+  private validateContent(type: FlashCardType, content: string): void {
+    if (type !== FlashCardType.VOCABULARY && content.trim().length === 0) {
+      throw new BadRequestException('El contenido es requerido.');
+    }
+  }
+
+  /** Recorta espacios y exige al menos una palabra. */
+  private normalizeVocabularyItems(
+    items: VocabularyItemDto[] | undefined,
+  ): VocabularyItemData[] {
+    const normalized = (items ?? []).map((item) => ({
+      wordEn: item.wordEn.trim(),
+      wordEs: item.wordEs.trim(),
+      audioEnUrl: item.audioEnUrl ?? null,
+      audioEsUrl: item.audioEsUrl ?? null,
+    }));
+
+    if (normalized.length === 0) {
+      throw new BadRequestException(
+        'Agrega al menos una palabra de vocabulario.',
+      );
+    }
+
+    return normalized;
+  }
+
+  /**
+   * - Deja de ser VOCABULARY: se vacía la lista (si tenía algo).
+   * - Es VOCABULARY y llegó una lista nueva: se reemplaza y se generan los
+   *   audios que falten (volver a guardar reintenta los que fallaron).
+   * - Es VOCABULARY y no llegó lista: se conserva, pero debe existir.
+   */
+  private async resolveVocabularyItemsUpdate(
+    existing: FlashCard,
+    effectiveType: FlashCardType,
+    items: VocabularyItemDto[] | undefined,
+  ): Promise<VocabularyItemData[] | undefined> {
+    const existingItems = existing.vocabularyItems ?? [];
+
+    if (effectiveType !== FlashCardType.VOCABULARY) {
+      return existingItems.length > 0 ? [] : undefined;
+    }
+
+    if (items === undefined) {
+      if (existingItems.length === 0) {
+        throw new BadRequestException(
+          'Agrega al menos una palabra de vocabulario.',
+        );
+      }
+
+      return undefined;
+    }
+
+    return this.flashCardAudioService.fillMissingAudios(
+      this.normalizeVocabularyItems(items),
+    );
   }
 
   /**

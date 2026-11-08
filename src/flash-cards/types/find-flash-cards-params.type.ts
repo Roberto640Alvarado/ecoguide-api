@@ -36,6 +36,14 @@ export interface FindFlashCardsParams {
   sortOrder: 'asc' | 'desc';
 }
 
+/** Palabra de vocabulario tal como se guarda (audios en null si faltan). */
+export interface VocabularyItemData {
+  wordEn: string;
+  wordEs: string;
+  audioEnUrl: string | null;
+  audioEsUrl: string | null;
+}
+
 export interface CreateFlashCardData {
   protectedAreaId: string;
   type: FlashCardType;
@@ -46,6 +54,7 @@ export interface CreateFlashCardData {
   question?: string;
   options?: string[];
   correctAnswer?: string;
+  vocabularyItems: VocabularyItemData[];
 }
 
 export interface UpdateFlashCardData {
@@ -57,4 +66,5 @@ export interface UpdateFlashCardData {
   question?: string;
   options?: string[];
   correctAnswer?: string;
+  vocabularyItems?: VocabularyItemData[];
 }

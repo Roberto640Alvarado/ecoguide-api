@@ -110,6 +110,15 @@ model ProtectedArea {
 // FLASH CARDS
 // ============================================
 
+/// Palabra de una flashcard VOCABULARY. Los audios son `null` hasta que se
+/// generan (botón del docente o al guardar la flashcard).
+type VocabularyItem {
+  wordEn     String
+  wordEs     String
+  audioEnUrl String?
+  audioEsUrl String?
+}
+
 model FlashCard {
   id                String        @id @default(auto()) @map("_id") @db.ObjectId
   protectedAreaId   String        @db.ObjectId
@@ -123,6 +132,10 @@ model FlashCard {
   question          String?
   options           String[]
   correctAnswer     String?
+
+  // Solo para tipo VOCABULARY: pares inglés/español con su pronunciación
+  // (MP3 generado con IA una sola vez, guardado en Cloudinary)
+  vocabularyItems   VocabularyItem[]
 
   createdAt         DateTime      @default(now())
 

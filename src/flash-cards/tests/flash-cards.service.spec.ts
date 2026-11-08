@@ -6,6 +6,8 @@ import { FlashCardsRepository } from '../repositories/flash-cards.repository';
 import { ProtectedAreasService } from '../../protected-areas/services/protected-areas.service';
 import { flashCardsRepositoryMock } from './mocks/flash-cards-repository.mock';
 import { protectedAreasServiceMock } from './mocks/protected-areas-service.mock';
+import { flashCardAudioServiceMock } from './mocks/flash-card-audio-service.mock';
+import { FlashCardAudioService } from '../../flash-card-audio/services/flash-card-audio.service';
 
 describe('FlashCardsService', () => {
   let service: FlashCardsService;
@@ -24,8 +26,18 @@ describe('FlashCardsService', () => {
     question: null,
     options: [],
     correctAnswer: null,
+    vocabularyItems: [
+      {
+        wordEn: 'Cloud forest',
+        wordEs: 'Bosque nuboso',
+        audioEnUrl: 'https://cdn/en.mp3',
+        audioEsUrl: 'https://cdn/es.mp3',
+      },
+    ],
     createdAt: new Date(),
   };
+
+  const newWord = { wordEn: ' River ', wordEs: 'Río' };
 
   const environmentalCard = {
     ...baseCard,
@@ -33,6 +45,7 @@ describe('FlashCardsService', () => {
     question: '¿Cuál es la temperatura promedio?',
     options: ['15°C', '20°C', '25°C'],
     correctAnswer: '20°C',
+    vocabularyItems: [],
   };
 
   beforeEach(async () => {
@@ -43,6 +56,7 @@ describe('FlashCardsService', () => {
         FlashCardsService,
         { provide: FlashCardsRepository, useValue: flashCardsRepositoryMock },
         { provide: ProtectedAreasService, useValue: protectedAreasServiceMock },
+        { provide: FlashCardAudioService, useValue: flashCardAudioServiceMock },
       ],
     }).compile();
 
@@ -138,13 +152,85 @@ describe('FlashCardsService', () => {
 
       await service.create({
         protectedAreaId: VALID_AREA_ID,
-        type: FlashCardType.VOCABULARY,
+        type: FlashCardType.WELCOME,
         title: 'Título',
         content: 'Contenido',
         order: 1,
       });
 
-      expect(flashCardsRepositoryMock.create).toHaveBeenCalled();
+      expect(flashCardsRepositoryMock.create).toHaveBeenCalledWith(
+        expect.objectContaining({ vocabularyItems: [] }),
+      );
+      expect(
+        flashCardAudioServiceMock.fillMissingAudios,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('lanza BadRequestException si una flashcard no-VOCABULARY no trae contenido', async () => {
+      protectedAreasServiceMock.existsById.mockResolvedValue(true);
+
+      await expect(
+        service.create({
+          protectedAreaId: VALID_AREA_ID,
+          type: FlashCardType.WELCOME,
+          title: 'Título',
+          content: '   ',
+          order: 1,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('lanza BadRequestException si VOCABULARY no trae palabras', async () => {
+      protectedAreasServiceMock.existsById.mockResolvedValue(true);
+
+      await expect(
+        service.create({
+          protectedAreaId: VALID_AREA_ID,
+          type: FlashCardType.VOCABULARY,
+          title: 'Título',
+          order: 1,
+          vocabularyItems: [],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(flashCardsRepositoryMock.create).not.toHaveBeenCalled();
+    });
+
+    it('crea VOCABULARY sin contenido, recorta palabras y genera los audios que faltan', async () => {
+      protectedAreasServiceMock.existsById.mockResolvedValue(true);
+      flashCardAudioServiceMock.fillMissingAudios.mockResolvedValueOnce([
+        {
+          wordEn: 'River',
+          wordEs: 'Río',
+          audioEnUrl: 'https://cdn/river.mp3',
+          audioEsUrl: 'https://cdn/rio.mp3',
+        },
+      ]);
+      flashCardsRepositoryMock.create.mockResolvedValue(baseCard);
+
+      await service.create({
+        protectedAreaId: VALID_AREA_ID,
+        type: FlashCardType.VOCABULARY,
+        title: 'Título',
+        order: 1,
+        vocabularyItems: [newWord],
+      });
+
+      expect(flashCardAudioServiceMock.fillMissingAudios).toHaveBeenCalledWith([
+        { wordEn: 'River', wordEs: 'Río', audioEnUrl: null, audioEsUrl: null },
+      ]);
+      expect(flashCardsRepositoryMock.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: '',
+          vocabularyItems: [
+            {
+              wordEn: 'River',
+              wordEs: 'Río',
+              audioEnUrl: 'https://cdn/river.mp3',
+              audioEsUrl: 'https://cdn/rio.mp3',
+            },
+          ],
+        }),
+      );
     });
 
     it('lanza BadRequestException si ENVIRONMENTAL no trae question', async () => {
@@ -231,6 +317,7 @@ describe('FlashCardsService', () => {
         title: 'Título',
         content: 'Contenido',
         order: 42,
+        vocabularyItems: [newWord],
       });
 
       expect(
@@ -326,6 +413,81 @@ describe('FlashCardsService', () => {
       expect(flashCardsRepositoryMock.update).toHaveBeenCalledWith(VALID_ID, {
         title: 'Nuevo',
       });
+    });
+  });
+
+  describe('update de VOCABULARY', () => {
+    it('reemplaza la lista y conserva los audios ya generados', async () => {
+      flashCardsRepositoryMock.findById.mockResolvedValue(baseCard);
+      flashCardsRepositoryMock.update.mockResolvedValue(baseCard);
+
+      await service.update(VALID_ID, {
+        vocabularyItems: [
+          {
+            wordEn: 'Cloud forest',
+            wordEs: 'Bosque nuboso',
+            audioEnUrl: 'https://cdn/en.mp3',
+            audioEsUrl: 'https://cdn/es.mp3',
+          },
+          newWord,
+        ],
+      });
+
+      expect(flashCardAudioServiceMock.fillMissingAudios).toHaveBeenCalledWith([
+        {
+          wordEn: 'Cloud forest',
+          wordEs: 'Bosque nuboso',
+          audioEnUrl: 'https://cdn/en.mp3',
+          audioEsUrl: 'https://cdn/es.mp3',
+        },
+        { wordEn: 'River', wordEs: 'Río', audioEnUrl: null, audioEsUrl: null },
+      ]);
+    });
+
+    it('no toca la lista si no se envía', async () => {
+      flashCardsRepositoryMock.findById.mockResolvedValue(baseCard);
+      flashCardsRepositoryMock.update.mockResolvedValue(baseCard);
+
+      await service.update(VALID_ID, { title: 'Nuevo' });
+
+      expect(
+        flashCardAudioServiceMock.fillMissingAudios,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('exige palabras al editar una VOCABULARY antigua que no las tiene', async () => {
+      flashCardsRepositoryMock.findById.mockResolvedValue({
+        ...baseCard,
+        vocabularyItems: [],
+      });
+
+      await expect(
+        service.update(VALID_ID, { title: 'Nuevo' }),
+      ).rejects.toThrow(BadRequestException);
+      expect(flashCardsRepositoryMock.update).not.toHaveBeenCalled();
+    });
+
+    it('vacía la lista si deja de ser VOCABULARY', async () => {
+      flashCardsRepositoryMock.findById.mockResolvedValue(baseCard);
+      flashCardsRepositoryMock.update.mockResolvedValue(baseCard);
+
+      await service.update(VALID_ID, { type: FlashCardType.WELCOME });
+
+      expect(flashCardsRepositoryMock.update).toHaveBeenCalledWith(
+        VALID_ID,
+        expect.objectContaining({ vocabularyItems: [] }),
+      );
+    });
+
+    it('exige contenido al pasar de VOCABULARY sin contenido a otro tipo', async () => {
+      flashCardsRepositoryMock.findById.mockResolvedValue({
+        ...baseCard,
+        content: '',
+      });
+
+      await expect(
+        service.update(VALID_ID, { type: FlashCardType.WELCOME }),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 

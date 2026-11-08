@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { FlashCardType } from '@prisma/client';
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsEnum,
@@ -12,7 +14,12 @@ import {
   IsUrl,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
+import { VocabularyItemDto } from './vocabulary-item.dto';
+
+/** Máximo de palabras por flashcard VOCABULARY. */
+export const VOCABULARY_ITEMS_MAX = 30;
 
 export class CreateFlashCardDto {
   @ApiProperty({ description: 'Id del área protegida a la que pertenece.' })
@@ -28,10 +35,18 @@ export class CreateFlashCardDto {
   @IsNotEmpty({ message: 'El título es requerido.' })
   title: string;
 
-  @ApiProperty({ example: 'El bosque nuboso alberga especies endémicas...' })
+  @ApiProperty({
+    example: 'El bosque nuboso alberga especies endémicas...',
+    description:
+      'Requerido salvo en VOCABULARY, donde es una descripción opcional ' +
+      '(las palabras van en vocabularyItems).',
+  })
+  @ValidateIf(
+    (dto: CreateFlashCardDto) => dto.type !== FlashCardType.VOCABULARY,
+  )
   @IsString()
   @IsNotEmpty({ message: 'El contenido es requerido.' })
-  content: string;
+  content?: string;
 
   @ApiPropertyOptional({ description: 'URL de la imagen de apoyo.' })
   @IsOptional()
@@ -92,4 +107,20 @@ export class CreateFlashCardDto {
       'La respuesta correcta es requerida para flashcards de tipo ENVIRONMENTAL.',
   })
   correctAnswer?: string;
+
+  @ApiPropertyOptional({
+    type: [VocabularyItemDto],
+    description: `Requerido solo cuando type = VOCABULARY (1 a ${VOCABULARY_ITEMS_MAX} palabras).`,
+  })
+  @ValidateIf(
+    (dto: CreateFlashCardDto) => dto.type === FlashCardType.VOCABULARY,
+  )
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Agrega al menos una palabra de vocabulario.' })
+  @ArrayMaxSize(VOCABULARY_ITEMS_MAX, {
+    message: `Una flashcard puede tener como máximo ${VOCABULARY_ITEMS_MAX} palabras.`,
+  })
+  @ValidateNested({ each: true })
+  @Type(() => VocabularyItemDto)
+  vocabularyItems?: VocabularyItemDto[];
 }
