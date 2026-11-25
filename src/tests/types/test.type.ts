@@ -1,6 +1,10 @@
+import { QuestionType } from '@prisma/client';
+
 export interface QuestionData {
   id: string;
+  type: QuestionType;
   question: string;
+  imageUrl: string | null;
   options: string[];
   correctAnswer: string;
   score: number;

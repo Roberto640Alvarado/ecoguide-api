@@ -2,6 +2,8 @@ export interface AnswerData {
   questionId: string;
   studentAnswer: string;
   isCorrect: boolean;
+  /** Solo WORD_ORDER: snapshot de la oración correcta al calificar. */
+  correctSentence: string | null;
 }
 
 export interface CreateStudentTestData {

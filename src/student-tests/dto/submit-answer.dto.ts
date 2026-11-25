@@ -7,7 +7,10 @@ export class SubmitAnswerDto {
   @IsNotEmpty({ message: 'El questionId es requerido.' })
   questionId: string;
 
-  @ApiProperty({ description: 'Respuesta elegida por el estudiante.' })
+  @ApiProperty({
+    description:
+      'MULTIPLE_CHOICE/FILL_IN_BLANK: la opción elegida. WORD_ORDER: la oración armada, con las palabras en el orden elegido separadas por un espacio. TRUE_FALSE: "true" o "false".',
+  })
   @IsString()
   @IsNotEmpty({ message: 'La respuesta es requerida.' })
   studentAnswer: string;

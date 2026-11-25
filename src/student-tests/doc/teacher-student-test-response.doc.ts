@@ -1,4 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { QuestionType } from '@prisma/client';
 import { Exclude, Expose, Type } from 'class-transformer';
 
 /**
@@ -14,8 +15,16 @@ export class TeacherAnswerResponseDoc {
   questionId: string;
 
   @Expose()
+  @ApiProperty({ enum: QuestionType })
+  type: QuestionType;
+
+  @Expose()
   @ApiProperty()
   question: string;
+
+  @Expose()
+  @ApiPropertyOptional({ nullable: true })
+  imageUrl: string | null;
 
   @Expose()
   @ApiProperty({ type: [String] })

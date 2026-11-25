@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
-import { StudentTest } from '@prisma/client';
+import { QuestionType, StudentTest } from '@prisma/client';
 import { StudentTestsRepository } from '../repositories/student-tests.repository';
 import { SubmitTestDto } from '../dto/submit-test.dto';
 import { StudentTestResponseDoc } from '../doc/student-test-response.doc';
@@ -17,6 +17,12 @@ import {
 import { ProtectedAreasService } from '../../protected-areas/services/protected-areas.service';
 import { TestsService } from '../../tests/services/tests.service';
 import { TestResponseDoc } from '../../tests/doc/test-response.doc';
+import { QuestionResponseDoc } from '../../tests/doc/question-response.doc';
+import {
+  normalizeSentence,
+  shuffleWords,
+  splitSentenceIntoWords,
+} from '../../tests/utils/word-order.util';
 import { AuthenticatedUser } from '../../common/interfaces/jwt-payload.interface';
 import {
   PaginatedResult,
@@ -31,8 +37,13 @@ import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
  * `Question.correctAnswer`, suma los puntos de las preguntas acertadas y
  * determina si el intento aprueba contra `Test.passingScore`.
  *
- * El estudiante nunca ve `correctAnswer` — StudentTestResponseDoc solo
- * expone si su propia respuesta fue correcta o no.
+ * La calificación ocurre SIEMPRE aquí (nunca en el cliente), incluidas las
+ * preguntas WORD_ORDER: se compara palabra por palabra el orden enviado con
+ * la oración correcta.
+ *
+ * En opción múltiple el estudiante nunca ve `correctAnswer`. En WORD_ORDER
+ * la oración correcta se revela solo DESPUÉS de calificar, vía
+ * `correctSentence` en los resultados.
  */
 @Injectable()
 export class StudentTestsService {
@@ -83,10 +94,33 @@ export class StudentTestsService {
         passingScore: test.passingScore,
         attemptsUsed,
         attemptsRemaining: Math.max(0, test.maxAttempts - attemptsUsed),
-        questions: test.questions,
+        questions: test.questions.map((question) =>
+          this.toStudentQuestion(question),
+        ),
       },
       { excludeExtraneousValues: true },
     );
+  }
+
+  /**
+   * Arma la representación del estudiante de una pregunta. En WORD_ORDER
+   * deriva las palabras de la oración correcta y las baraja (en cada
+   * petición), así el orden correcto nunca viaja al cliente.
+   */
+  private toStudentQuestion(question: QuestionResponseDoc) {
+    const isWordOrder = question.type === QuestionType.WORD_ORDER;
+
+    return {
+      id: question.id,
+      type: question.type ?? QuestionType.MULTIPLE_CHOICE,
+      question: question.question,
+      imageUrl: question.imageUrl ?? null,
+      options: isWordOrder ? [] : question.options,
+      words: isWordOrder
+        ? shuffleWords(splitSentenceIntoWords(question.correctAnswer))
+        : [],
+      score: question.score,
+    };
   }
 
   async submit(
@@ -266,9 +300,11 @@ export class StudentTestsService {
     let score = 0;
     const answers: AnswerData[] = test.questions.map((question) => {
       const answer = dto.answers.find((a) => a.questionId === question.id)!;
-      const isCorrect =
-        this.normalize(answer.studentAnswer) ===
-        this.normalize(question.correctAnswer);
+      const isWordOrder = question.type === QuestionType.WORD_ORDER;
+      const isCorrect = isWordOrder
+        ? this.isWordOrderCorrect(answer.studentAnswer, question.correctAnswer)
+        : this.normalize(answer.studentAnswer) ===
+          this.normalize(question.correctAnswer);
 
       if (isCorrect) {
         score += question.score;
@@ -276,12 +312,37 @@ export class StudentTestsService {
 
       return {
         questionId: question.id,
-        studentAnswer: answer.studentAnswer,
+        studentAnswer: isWordOrder
+          ? normalizeSentence(answer.studentAnswer)
+          : answer.studentAnswer,
         isCorrect,
+        correctSentence: isWordOrder
+          ? normalizeSentence(question.correctAnswer)
+          : null,
       };
     });
 
     return { answers, score };
+  }
+
+  /**
+   * Compara palabra por palabra (mismo número de palabras y mismo orden),
+   * sin distinguir mayúsculas ni espacios extra.
+   */
+  private isWordOrderCorrect(
+    studentSentence: string,
+    correctSentence: string,
+  ): boolean {
+    const studentWords = splitSentenceIntoWords(studentSentence);
+    const correctWords = splitSentenceIntoWords(correctSentence);
+
+    return (
+      studentWords.length === correctWords.length &&
+      studentWords.every(
+        (word, index) =>
+          this.normalize(word) === this.normalize(correctWords[index]),
+      )
+    );
   }
 
   private normalize(value: string): string {
@@ -306,15 +367,7 @@ export class StudentTestsService {
   private toTeacherResponseDoc(
     studentTest: StudentTest,
     passingScore: number,
-    questionsById: Map<
-      string,
-      {
-        question: string;
-        options: string[];
-        correctAnswer: string;
-        score: number;
-      }
-    >,
+    questionsById: Map<string, QuestionResponseDoc>,
   ): TeacherStudentTestResponseDoc {
     return plainToInstance(
       TeacherStudentTestResponseDoc,
@@ -327,7 +380,9 @@ export class StudentTestsService {
 
           return {
             questionId: answer.questionId,
+            type: question?.type ?? QuestionType.MULTIPLE_CHOICE,
             question: question?.question ?? '',
+            imageUrl: question?.imageUrl ?? null,
             options: question?.options ?? [],
             correctAnswer: question?.correctAnswer ?? '',
             studentAnswer: answer.studentAnswer,

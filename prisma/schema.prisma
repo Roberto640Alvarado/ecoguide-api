@@ -25,6 +25,21 @@ enum FlashCardType {
   VOCABULARY
 }
 
+// Tipo de pregunta del examen:
+// - MULTIPLE_CHOICE: `options` + `correctAnswer` (una de las opciones).
+// - WORD_ORDER: solo `correctAnswer` (la oración correcta), que el backend
+//   divide y desordena para el estudiante.
+// - FILL_IN_BLANK: `question` con un único espacio "___", `options` (fichas)
+//   y `correctAnswer` (la ficha que completa el espacio).
+// - TRUE_FALSE: `question` es la afirmación; `correctAnswer` es "true" o
+//   "false" y `options` se guarda como ["true", "false"].
+enum QuestionType {
+  MULTIPLE_CHOICE
+  WORD_ORDER
+  FILL_IN_BLANK
+  TRUE_FALSE
+}
+
 enum StudentPhase {
   INFORMATION
   FLASHCARDS
@@ -260,7 +275,11 @@ model Test {
 
 type Question {
   id              String
+  // @default: las preguntas guardadas antes de existir este campo se leen
+  // como MULTIPLE_CHOICE (compatibilidad hacia atrás).
+  type            QuestionType @default(MULTIPLE_CHOICE)
   question        String
+  imageUrl        String?
   options         String[]
   correctAnswer   String
   score           Int
@@ -384,6 +403,9 @@ type Answer {
   questionId      String
   studentAnswer   String
   isCorrect       Boolean
+  // Solo WORD_ORDER: snapshot de la oración correcta al momento de calificar,
+  // para mostrarla en los resultados aunque el docente edite el examen luego.
+  correctSentence String?
 }
 
 // ============================================

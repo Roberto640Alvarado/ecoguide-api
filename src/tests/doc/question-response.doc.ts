@@ -1,4 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { QuestionType } from '@prisma/client';
 import { Exclude, Expose } from 'class-transformer';
 
 /**
@@ -13,15 +14,30 @@ export class QuestionResponseDoc {
   id: string;
 
   @Expose()
+  @ApiProperty({ enum: QuestionType })
+  type: QuestionType;
+
+  @Expose()
   @ApiProperty()
   question: string;
 
   @Expose()
-  @ApiProperty({ type: [String] })
+  @ApiPropertyOptional({ nullable: true })
+  imageUrl: string | null;
+
+  @Expose()
+  @ApiProperty({
+    type: [String],
+    description:
+      'Vacío en WORD_ORDER; ["true", "false"] en TRUE_FALSE; fichas en FILL_IN_BLANK.',
+  })
   options: string[];
 
   @Expose()
-  @ApiProperty()
+  @ApiProperty({
+    description:
+      'MULTIPLE_CHOICE/FILL_IN_BLANK: la opción correcta. WORD_ORDER: la oración correcta. TRUE_FALSE: "true" o "false".',
+  })
   correctAnswer: string;
 
   @Expose()
