@@ -15,7 +15,7 @@ import { StudentTestsService } from '../../student-tests/services/student-tests.
 import { UsersService } from '../../users/services/users.service';
 import { BadgesService } from '../../badges/services/badges.service';
 import { BadgeAwardResultDoc } from '../../badges/doc/badge-award-result.doc';
-import { BadgeResponseDoc } from '../../badges/doc/badge-response.doc';
+import { EarnedBadgeResponseDoc } from '../../badges/doc/earned-badge-response.doc';
 import { AuthenticatedUser } from '../../common/interfaces/jwt-payload.interface';
 import { PaginatedResult } from '../../common/interfaces/paginated-result.interface';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
@@ -166,7 +166,9 @@ export class StudentProgressService {
 
   /** Todas las insignias que el estudiante ya obtuvo, en cualquier área
    * (uso: dashboard del estudiante). */
-  async getAllEarnedBadges(studentId: string): Promise<BadgeResponseDoc[]> {
+  async getAllEarnedBadges(
+    studentId: string,
+  ): Promise<EarnedBadgeResponseDoc[]> {
     return this.badgesService.getAllEarnedForStudent(studentId);
   }
 
@@ -177,7 +179,7 @@ export class StudentProgressService {
     protectedAreaId: string,
     studentId: string,
     requester: AuthenticatedUser,
-  ): Promise<BadgeResponseDoc[]> {
+  ): Promise<EarnedBadgeResponseDoc[]> {
     await this.protectedAreasService.findByIdOrThrow(
       protectedAreaId,
       requester,

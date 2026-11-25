@@ -11,6 +11,8 @@ import { UpdateBadgeDto } from '../dto/update-badge.dto';
 import { FindBadgesQueryDto } from '../dto/find-badges-query.dto';
 import { BadgeResponseDoc } from '../doc/badge-response.doc';
 import { BadgeAwardResultDoc } from '../doc/badge-award-result.doc';
+import { EarnedBadgeResponseDoc } from '../doc/earned-badge-response.doc';
+import { EarnedBadgeRecord } from '../types/earned-badge.type';
 import { BADGE_SORTABLE_FIELDS } from '../types/find-badges-params.type';
 import {
   PaginatedResult,
@@ -127,29 +129,23 @@ export class BadgesService {
   async getEarnedForStudentAndArea(
     studentId: string,
     protectedAreaId: string,
-  ): Promise<BadgeResponseDoc[]> {
+  ): Promise<EarnedBadgeResponseDoc[]> {
     const earned = await this.badgesRepository.findEarnedByStudentAndArea(
       studentId,
       protectedAreaId,
     );
 
-    return earned.map((badge) =>
-      plainToInstance(BadgeResponseDoc, badge, {
-        excludeExtraneousValues: true,
-      }),
-    );
+    return earned.map((record) => this.toEarnedResponseDoc(record));
   }
 
   /** Todas las insignias que el estudiante ya obtuvo, en cualquier área
    * (uso: dashboard del estudiante). */
-  async getAllEarnedForStudent(studentId: string): Promise<BadgeResponseDoc[]> {
+  async getAllEarnedForStudent(
+    studentId: string,
+  ): Promise<EarnedBadgeResponseDoc[]> {
     const earned = await this.badgesRepository.findAllByStudent(studentId);
 
-    return earned.map((badge) =>
-      plainToInstance(BadgeResponseDoc, badge, {
-        excludeExtraneousValues: true,
-      }),
-    );
+    return earned.map((record) => this.toEarnedResponseDoc(record));
   }
 
   /**
@@ -191,15 +187,44 @@ export class BadgesService {
       ),
     );
 
+    // Se releen los otorgamientos (ya con fecha y folio) para que tanto las
+    // recién desbloqueadas como las ya ganadas traigan los datos del
+    // certificado.
+    const pendingIds = new Set(pending.map((badge) => badge.id));
+    const earned = await this.badgesRepository.findEarnedByStudentAndArea(
+      studentId,
+      protectedAreaId,
+    );
+
     return plainToInstance(
       BadgeAwardResultDoc,
       {
         completed: true,
-        justUnlocked: pending,
-        earnedBadges: badges,
+        justUnlocked: earned
+          .filter((record) => pendingIds.has(record.badge.id))
+          .map((record) => this.toEarnedPlain(record)),
+        earnedBadges: earned.map((record) => this.toEarnedPlain(record)),
       },
       { excludeExtraneousValues: true },
     );
+  }
+
+  /** Une la insignia con los datos de su otorgamiento (fecha, área, folio). */
+  private toEarnedPlain(record: EarnedBadgeRecord) {
+    return {
+      ...record.badge,
+      certificateId: record.certificateId,
+      earnedAt: record.earnedAt,
+      protectedAreaName: record.protectedAreaName,
+    };
+  }
+
+  private toEarnedResponseDoc(
+    record: EarnedBadgeRecord,
+  ): EarnedBadgeResponseDoc {
+    return plainToInstance(EarnedBadgeResponseDoc, this.toEarnedPlain(record), {
+      excludeExtraneousValues: true,
+    });
   }
 
   private async getBadgeOrThrow(id: string): Promise<Badge> {

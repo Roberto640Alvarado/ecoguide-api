@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Exclude, Expose, Type } from 'class-transformer';
-import { BadgeResponseDoc } from './badge-response.doc';
+import { EarnedBadgeResponseDoc } from './earned-badge-response.doc';
 
 /**
  * Resultado de revisar/otorgar las insignias de un área para un estudiante
@@ -17,12 +17,12 @@ export class BadgeAwardResultDoc {
   completed: boolean;
 
   @Expose()
-  @Type(() => BadgeResponseDoc)
-  @ApiProperty({ type: [BadgeResponseDoc] })
-  justUnlocked: BadgeResponseDoc[];
+  @Type(() => EarnedBadgeResponseDoc)
+  @ApiProperty({ type: [EarnedBadgeResponseDoc] })
+  justUnlocked: EarnedBadgeResponseDoc[];
 
   @Expose()
-  @Type(() => BadgeResponseDoc)
-  @ApiProperty({ type: [BadgeResponseDoc] })
-  earnedBadges: BadgeResponseDoc[];
+  @Type(() => EarnedBadgeResponseDoc)
+  @ApiProperty({ type: [EarnedBadgeResponseDoc] })
+  earnedBadges: EarnedBadgeResponseDoc[];
 }

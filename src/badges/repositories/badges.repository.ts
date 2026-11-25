@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Badge, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EarnedBadgeRecord } from '../types/earned-badge.type';
 import {
   CreateBadgeData,
   FindBadgesParams,
@@ -80,46 +81,40 @@ export class BadgesRepository {
   }
 
   /** Insignias que el estudiante ya obtuvo para un área específica. */
-  async findEarnedByStudentAndArea(
+  findEarnedByStudentAndArea(
     studentId: string,
     protectedAreaId: string,
-  ): Promise<Badge[]> {
-    const earned = await this.prisma.studentBadge.findMany({
-      where: { studentId, protectedAreaId },
-      orderBy: { earnedAt: 'asc' },
-    });
-
-    return this.resolveBadgesForEarnedRecords(earned);
+  ): Promise<EarnedBadgeRecord[]> {
+    return this.findEarnedRecords({ studentId, protectedAreaId }, 'asc');
   }
 
   /** Todas las insignias que el estudiante ya obtuvo, en cualquier área,
    * de la más reciente a la más antigua (uso: dashboard del estudiante). */
-  async findAllByStudent(studentId: string): Promise<Badge[]> {
-    const earned = await this.prisma.studentBadge.findMany({
-      where: { studentId },
-      orderBy: { earnedAt: 'desc' },
-    });
-
-    return this.resolveBadgesForEarnedRecords(earned);
+  findAllByStudent(studentId: string): Promise<EarnedBadgeRecord[]> {
+    return this.findEarnedRecords({ studentId }, 'desc');
   }
 
-  /** Resuelve los documentos Badge de una lista de otorgamientos
-   * (StudentBadge), preservando su orden. */
-  private async resolveBadgesForEarnedRecords(
-    earned: { badgeId: string }[],
-  ): Promise<Badge[]> {
-    if (earned.length === 0) {
-      return [];
-    }
-
-    const badges = await this.prisma.badge.findMany({
-      where: { id: { in: earned.map((item) => item.badgeId) } },
+  /**
+   * Otorgamientos (StudentBadge) con su insignia y el nombre del área, para
+   * armar el certificado. Si una insignia fue eliminada, su otorgamiento
+   * se omite.
+   */
+  private async findEarnedRecords(
+    where: Prisma.StudentBadgeWhereInput,
+    order: Prisma.SortOrder,
+  ): Promise<EarnedBadgeRecord[]> {
+    const earned = await this.prisma.studentBadge.findMany({
+      where,
+      orderBy: { earnedAt: order },
+      include: { badge: true, protectedArea: { select: { name: true } } },
     });
-    const badgesById = new Map(badges.map((badge) => [badge.id, badge]));
 
-    return earned
-      .map((item) => badgesById.get(item.badgeId))
-      .filter((badge): badge is Badge => badge != null);
+    return earned.map((record) => ({
+      certificateId: record.id,
+      earnedAt: record.earnedAt,
+      protectedAreaName: record.protectedArea.name,
+      badge: record.badge,
+    }));
   }
 
   /** Otorga una insignia a un estudiante; no-op si ya la tenía (idempotente

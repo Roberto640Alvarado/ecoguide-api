@@ -22,7 +22,7 @@ import type { AuthenticatedUser } from '../../common/interfaces/jwt-payload.inte
 import { StudentProgressService } from '../services/student-progress.service';
 import { StudentAreaProgressDoc } from '../doc/student-area-progress-response.doc';
 import { BadgeAwardResultDoc } from '../../badges/doc/badge-award-result.doc';
-import { BadgeResponseDoc } from '../../badges/doc/badge-response.doc';
+import { EarnedBadgeResponseDoc } from '../../badges/doc/earned-badge-response.doc';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { PaginatedResult } from '../../common/interfaces/paginated-result.interface';
 
@@ -125,7 +125,7 @@ export class StudentProgressController {
   })
   async getAllEarnedBadges(
     @User('id') studentId: string,
-  ): Promise<{ message: string; data: BadgeResponseDoc[] }> {
+  ): Promise<{ message: string; data: EarnedBadgeResponseDoc[] }> {
     const data =
       await this.studentProgressService.getAllEarnedBadges(studentId);
 
@@ -146,7 +146,7 @@ export class StudentProgressController {
     @Param('protectedAreaId') protectedAreaId: string,
     @User('id') studentId: string,
     @User() requester: AuthenticatedUser,
-  ): Promise<{ message: string; data: BadgeResponseDoc[] }> {
+  ): Promise<{ message: string; data: EarnedBadgeResponseDoc[] }> {
     const data = await this.studentProgressService.getEarnedBadges(
       protectedAreaId,
       studentId,
