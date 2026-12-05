@@ -98,7 +98,15 @@ export class DeepLTranslationService {
         );
       }
 
-      return (body.translations ?? []).map((item) => item.text);
+      // Si DeepL detecta que el texto ya está en el idioma de destino (ej.
+      // un feedback de IA que vino en español y se pide en español), se
+      // devuelve el texto original sin tocar — DeepL a veces "reescribe"
+      // levemente el texto aunque no haya nada que traducir.
+      return (body.translations ?? []).map((item, index) =>
+        this.isSameLanguage(item.detected_source_language, targetLanguage)
+          ? texts[index]
+          : item.text,
+      );
     } catch (error) {
       if (error instanceof InternalServerErrorException) {
         throw error;
@@ -113,5 +121,15 @@ export class DeepLTranslationService {
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  /** DeepL devuelve el origen detectado como "EN", "ES", etc. */
+  private isSameLanguage(
+    detectedSourceLanguage: string | undefined,
+    targetLanguage: TranslationLanguage,
+  ): boolean {
+    if (!detectedSourceLanguage) return false;
+    const base = detectedSourceLanguage.toUpperCase().split('-')[0];
+    return base === targetLanguage;
   }
 }
